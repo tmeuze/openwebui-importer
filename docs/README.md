@@ -1,11 +1,11 @@
 # openwebui-importer
 
-**Import Grok, Claude, AI Studio (Gemini), ChatGPT and Openrouter chats into [open-webui](https://github.com/open-webui/open-webui).**
+**Import Grok, Claude, Claude Code, AI Studio (Gemini), ChatGPT and Openrouter chats into [open-webui](https://github.com/open-webui/open-webui).**
 
 This importer tool has two Python scripts: one for converting the model JSON files to openweb-ui format JSON, the second for 
 creating a SQL script to import the JSON into the openweb-ui SQLite database.  
 
-The imported chats are given the tags `imported-aistudio`, `imported-chatgpt`, `imported-claude`, `imported-openrouter` and `imported-grok`.
+The imported chats are given the tags `imported-aistudio`, `imported-chatgpt`, `imported-claude`, `imported-claude-code`, `imported-openrouter` and `imported-grok`.
 
 Any private-use Unicode characters occasionally found in model exports are stripped from the message text during conversion.
 
@@ -132,6 +132,15 @@ usage: convert_claude.py [-h] --userid USERID [--output-dir OUTPUT_DIR] files [f
 Convert Claude exports to open-webui JSON
 ```
 
+### convert_claude_code.py
+
+```
+usage: convert_claude_code.py [-h] --userid USERID [--output-dir OUTPUT_DIR]
+                              paths [paths ...]
+
+Convert Claude Code sessions to open-webui JSON
+```
+
 ### convert_aistudio.py
 
 ```
@@ -175,7 +184,7 @@ options:
 ### run_batch.py (Helper Script)
 
 ```
-usage: run_batch.py [-h] --input-dir INPUT_DIR --type {aistudio,chatgpt,claude,grok} --user-id USER_ID [--output-dir OUTPUT_DIR] [--sql-output SQL_OUTPUT]
+usage: run_batch.py [-h] --input-dir INPUT_DIR --type {aistudio,chatgpt,claude,grok,openrouter,claude-code} --user-id USER_ID [--output-dir OUTPUT_DIR] [--sql-output SQL_OUTPUT]
 
 Batch process chat exports and generate SQL for Open WebUI.
 
@@ -183,7 +192,7 @@ options:
   -h, --help            show this help message and exit
   --input-dir INPUT_DIR
                         Directory containing the source chat files
-  --type {aistudio,chatgpt,claude,grok}
+  --type {aistudio,chatgpt,claude,grok,openrouter,claude-code}
                         Source chat format
   --user-id USER_ID     Open WebUI User ID to assign to these chats
   --output-dir OUTPUT_DIR
@@ -197,6 +206,40 @@ Example:
 python scripts/run_batch.py --input-dir ./my_chats --type aistudio --user-id "your-user-id" --sql-output aistudio_import.sql
 ```
 This will convert all `.json` (and extensionless files for AI Studio) in `./my_chats` and generate `aistudio_import.sql`.
+
+## Claude Code sessions
+
+Claude Code keeps every session as a `.jsonl` transcript under
+`~/.claude/projects/<project>/`. On Windows that is
+`%USERPROFILE%\.claude\projects\`.
+
+Each transcript becomes its own chat, tagged `imported-claude-code`. Session
+IDs repeat across transcripts (for example resumed or forked sessions), so the
+output filename includes a hash of the transcript path and nothing is
+overwritten. Transcripts that contain only subagent work are skipped. Each
+chat stores the session ID, project folder, working directory and git branch
+under a `claude_code` key.
+
+```bash
+python ./convert_claude_code.py --userid="your-user-id" ~/.claude/projects
+python ./create_sql.py ./output/claude-code --tags="imported-claude-code" --output=claude-code.sql
+```
+
+Windows (PowerShell):
+
+```
+python .\convert_claude_code.py --userid="your-user-id" $env:USERPROFILE\.claude\projects
+python .\create_sql.py .\output\claude-code --tags="imported-claude-code" --output=claude-code.sql
+```
+
+Or through the batch helper, which searches the project folders recursively:
+
+```bash
+python scripts/run_batch.py --input-dir ~/.claude/projects --type claude-code --user-id "your-user-id" --sql-output claude-code.sql
+```
+
+Large projects produce large SQL files. A test run over 106 sessions produced
+about 366 MB of SQL, so back up `webui.db` before importing.
 
 ## Example workflow
 
