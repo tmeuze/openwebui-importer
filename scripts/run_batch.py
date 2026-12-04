@@ -32,7 +32,7 @@ Example usage:
         """
     )
     parser.add_argument("--input-dir", required=True, help="Directory containing the source chat files")
-    parser.add_argument("--type", required=True, choices=["aistudio", "chatgpt", "claude", "grok", "openrouter"], help="Source chat format")
+    parser.add_argument("--type", required=True, choices=["aistudio", "chatgpt", "claude", "grok", "openrouter", "claude-code"], help="Source chat format")
     parser.add_argument("--user-id", required=True, help="Open WebUI User ID to assign to these chats")
     parser.add_argument("--output-dir", default="output", help="Directory for intermediate JSON files (default: output)")
     parser.add_argument("--sql-output", help="Path to the final SQL file. If not specified, SQL generation is skipped.")
@@ -45,7 +45,8 @@ Example usage:
     output_dir = os.path.abspath(args.output_dir)
     
     # 1. Determine the converter script
-    converter = f"convert_{args.type}.py"
+    # "claude-code" -> convert_claude_code.py
+    converter = f"convert_{args.type.replace('-', '_')}.py"
     converter_path = os.path.join(root_dir, converter)
     
     if not os.path.exists(converter_path):
@@ -69,15 +70,26 @@ Example usage:
         elif args.type == 'aistudio' and ext == '':
             files.append(path)
 
+    if args.type == 'claude-code':
+        # Claude Code keeps one .jsonl per session in nested project folders.
+        files = []
+        for dirpath, _, names in os.walk(input_dir):
+            files.extend(os.path.join(dirpath, n) for n in names if n.lower().endswith('.jsonl'))
+
     if not files:
         msg = "No .json files found"
         if args.type == 'aistudio':
             msg = "No .json or extensionless files found"
+        elif args.type == 'claude-code':
+            msg = "No .jsonl files found"
         print(f"{msg} in {input_dir}")
         sys.exit(0)
         
     # 3. Run conversion
-    conv_cmd = [sys.executable, converter_path, "--userid", args.user_id, "--output-dir", output_dir] + files
+    # Claude Code folders can hold thousands of transcripts, so pass the folder
+    # and let the converter walk it instead of putting every path on the command line.
+    targets = [input_dir] if args.type == 'claude-code' else files
+    conv_cmd = [sys.executable, converter_path, "--userid", args.user_id, "--output-dir", output_dir] + targets
     run_command(conv_cmd, f"Converting {args.type} chats")
     
     # 4. Generate SQL (optional)

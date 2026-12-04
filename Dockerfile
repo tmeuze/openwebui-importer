@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY convert_claude.py .
 COPY convert_chatgpt.py .
 COPY convert_grok.py .
+COPY convert_openrouter.py .
+COPY convert_claude_code.py .
 COPY create_sql.py .
 
 # Create output directory
