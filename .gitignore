@@ -202,3 +202,9 @@ claude.sql
 grok.sql
 output/*
 example-usage.txt
+
+# Claude export data: downloaded zips, converted chats and upload bundles contain
+# personal data. These are the default or documented output folders of the scripts.
+claude-export/
+bundles/
+uploaded*.json*
