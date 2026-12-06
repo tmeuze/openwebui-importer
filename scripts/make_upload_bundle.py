@@ -85,6 +85,12 @@ def main() -> int:
     parser.add_argument("--manifest", required=True, help="JSON file recording chat IDs already bundled")
     parser.add_argument("--max-mb", type=float, default=50.0, help="Maximum size of each bundle file in MB")
     parser.add_argument("--prefix", default="bundle", help="Filename prefix for bundle files")
+    parser.add_argument(
+        "--userid",
+        default="",
+        help="Set userId on every chat in the bundles (your Open WebUI user ID). "
+        "Leave out to keep the value the converter wrote.",
+    )
     args = parser.parse_args()
 
     tags = [t.strip() for t in args.tags.split(",") if t.strip()]
@@ -118,6 +124,8 @@ def main() -> int:
                 item = item["chat"]
             if "history" not in item:
                 continue
+            if args.userid:
+                item["userId"] = args.userid
             entries.append(wrap(item, tags))
             found += 1
         if found == 0:
