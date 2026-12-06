@@ -271,24 +271,70 @@ python scripts/run_batch.py --input-dir ~/.claude/projects --type claude-code --
 Large projects produce large SQL files. A test run over 106 sessions produced
 about 366 MB of SQL, so back up `webui.db` before importing.
 
-## Downloading a claude.ai export
+## Importing a claude.ai export
 
-claude.ai now sends the export as a `manifest-*.json` file that lists one zip per
-category (`conversations`, `design_chats`, `projects`, `memories`, and others). The
-links in it expire 24 hours after the manifest is created.
+claude.ai sends its export as a `manifest-*.json` file plus one zip per kind of
+content: `conversations`, `design_chats`, `projects`, `memories`, and others. The
+links expire 24 hours after the manifest is created. Request a new export from
+**Settings → Privacy → Export data** if they have expired.
 
-`scripts/download_export_from_manifest.py` downloads all of them. It lists the files,
-asks for confirmation, and only fetches https links on claude.ai:
+### 1. Get the zips
 
 ```bash
 python scripts/download_export_from_manifest.py ~/Downloads/manifest-*.json
 ```
 
-Files go to a `claude-export` folder next to the manifest, or to `--outdir`. Use
-`--yes` to skip the prompt. A zip that is already in the folder is kept, so a
-second run only fetches what is missing. Use `--force` to fetch everything again.
-The script refuses a manifest whose links are more than 24 hours old, and asks
-you to request a new export.
+The script lists the files, asks for confirmation, and writes them to a
+`claude-export` folder next to the manifest (or to `--outdir`). Use `--yes` to
+skip the prompt. A zip already in the folder is kept, and `--force` fetches
+everything again. The script refuses a manifest whose links are more than 24
+hours old.
+
+If the script reports `403 Forbidden` or "response is not a zip file", the links
+need your logged-in browser session. Download each file in a browser and save it
+into the same folder. The converter recognises each zip by its contents, so the
+name does not matter. Keep one zip per kind: the converter refuses two.
+
+### 2. Convert
+
+```bash
+python convert_claude_export.py ~/Downloads/claude-export --userid YOUR_USER_ID --output-dir ~/Downloads/claude-export-output
+```
+
+`YOUR_USER_ID` is from [Finding your Open WebUI user ID](#finding-your-open-webui-user-id).
+The converter writes one folder per kind:
+
+- `claude`: one chat per conversation.
+- `claude-design`: one chat per design chat. Chats with no messages are skipped.
+- `claude-projects`: one chat per project with a description, instructions or
+  documents. The built-in starter project and empty projects are skipped.
+- `claude-memories`: one chat with the memory summary, project memories and memory files.
+
+The `frames` (artifact metadata) and `light_metadata` (account and login records)
+files are not chats and are not converted.
+
+### 3. Bundle for upload
+
+Bundle each folder with its own tag. All four share one manifest, so a later
+export skips chats already bundled:
+
+```bash
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude --outdir ~/Downloads/claude-export-bundles --tags imported-claude --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-chats
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-design --outdir ~/Downloads/claude-export-bundles --tags imported-claude-design --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-design
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-projects --outdir ~/Downloads/claude-export-bundles --tags imported-claude-project --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-projects
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-memories --outdir ~/Downloads/claude-export-bundles --tags imported-claude-memory --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-memories
+```
+
+Each run prints how many chats it bundled. If a folder has nothing new, the run
+writes no file. The converter already set your user ID on every chat. To set
+it on the bundles instead, add `--userid YOUR_USER_ID` to the bundler.
+
+### 4. Upload
+
+Upload the bundles in `~/Downloads/claude-export-bundles` through **Settings →
+Data → Import Chat History** in Open WebUI, starting with `claude-chats`. After
+each upload, compare the chat count with the bundler's output and open one chat
+to check its title and tag.
 
 ## Uploading through the Open WebUI screen
 
@@ -327,8 +373,9 @@ or session. Re-running it updates chats in place. It requires direct access to
 ## Example workflow
 
 1. Create an export from AI Studio (Gemini), Claude, ChatGPT or Grok. For
-   Claude: Settings → Account → Export data, from claude.ai — the export
-   arrives by email as a zip containing `conversations.json`.
+   Claude: Settings → Privacy → Export data, on claude.ai or Claude Desktop
+   (Anthropic's help article: support.claude.com/en/articles/9450526). The
+   export arrives by email; see "Importing a claude.ai export" above.
 2. Unzip the archive and locate the JSON file (for Grok this is
    `prod-grok-backend.json`; for Claude, `conversations.json`).
 3. Look up your Open WebUI user ID if you haven't already — see
