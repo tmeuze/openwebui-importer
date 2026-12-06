@@ -35,13 +35,26 @@ class FakeResponse(io.BytesIO):
         return self._url
 
 
-def _opener(payloads, calls=None):
-    def open_url(url, timeout=None):
+def _opener(payloads, calls=None, headers=None):
+    def open_url(req, timeout=None):
+        url = req.full_url
         if calls is not None:
             calls.append(url)
+        if headers is not None:
+            headers.update(req.headers)
         return FakeResponse(payloads[url], url)
 
     return open_url
+
+
+def test_request_sends_a_browser_user_agent(tmp_path):
+    url = "https://claude.ai/export/a/download/b"
+    seen = {}
+    dce.download_one(url, str(tmp_path / "a.zip"), _opener({url: _zip_bytes()}, headers=seen))
+    # urllib stores header names capitalised, e.g. "User-agent".
+    user_agent = {k.lower(): v for k, v in seen.items()}.get("user-agent", "")
+    assert user_agent == dce.USER_AGENT
+    assert "Python-urllib" not in user_agent
 
 
 def _manifest(tmp_path, files, created_at=CREATED_TEXT):
