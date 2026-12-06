@@ -105,3 +105,65 @@ def test_session_with_only_sidechain_records_is_skipped(tmp_path):
         encoding="utf-8",
     )
     assert convert_claude_code.parse_session(str(path)) is None
+
+
+def test_rerunning_conversion_gives_the_same_filename(tmp_path):
+    # Re-running the import must reuse the same chat ID so create_sql.py
+    # replaces the chat instead of adding a duplicate.
+    src = tmp_path / "proj" / "sess.jsonl"
+    src.parent.mkdir()
+    src.write_text(open(EXAMPLE, encoding="utf-8").read(), encoding="utf-8")
+    out = tmp_path / "out"
+    convert_claude_code.convert_file(str(src), "u", str(out))
+    first = sorted(os.listdir(out))
+    convert_claude_code.convert_file(str(src), "u", str(out))
+    assert sorted(os.listdir(out)) == first
+    assert first[0].endswith(".json")
+    chat_id = first[0][:-5].rsplit("_", 1)[-1]
+    assert str(convert_claude_code.uuid.UUID(chat_id)) == chat_id
+
+
+def test_local_agent_title_and_metadata_are_used(tmp_path):
+    session = tmp_path / "agent-session"
+    session.mkdir()
+    transcript = session / "transcript.jsonl"
+    transcript.write_text(
+        json.dumps({
+            "type": "user",
+            "session_id": "agent-1",
+            "timestamp": "2026-01-01T00:00:00Z",
+            "message": {"role": "user", "content": "hello from the desktop agent"},
+        })
+        + "\n"
+        + json.dumps({
+            "type": "assistant",
+            "session_id": "agent-1",
+            "timestamp": "2026-01-01T00:00:01Z",
+            "message": {"id": "m1", "role": "assistant", "model": "claude-test",
+                        "content": [{"type": "text", "text": "hi"}]},
+        })
+        + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "agent-meta.json").write_text(json.dumps({
+        "sessionId": "agent-1",
+        "title": "Desktop agent title",
+        "model": "claude-test",
+        "cwd": "/work/x",
+        "createdAt": 1767225600000,
+        "systemPrompt": "SECRET PROMPT",
+        "emailAddress": "someone@example.invalid",
+    }), encoding="utf-8")
+
+    index = convert_claude_code.find_metadata([str(tmp_path)])
+    assert "systemPrompt" not in index["agent-1"]
+    assert "emailAddress" not in index["agent-1"]
+
+    out = tmp_path / "out"
+    assert convert_claude_code.convert_file(str(transcript), "u", str(out), index) is True
+    (name,) = os.listdir(out)
+    with open(os.path.join(out, name), encoding="utf-8") as fh:
+        data = json.load(fh)
+    assert data["title"] == "Desktop agent title"
+    assert data["claude_code"]["cwd"] == "/work/x"
+    assert "SECRET PROMPT" not in json.dumps(data)

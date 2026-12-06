@@ -213,6 +213,12 @@ Claude Code keeps every session as a `.jsonl` transcript under
 `~/.claude/projects/<project>/`. On Windows that is
 `%USERPROFILE%\.claude\projects\`.
 
+Claude Desktop's local agent sessions are converted the same way. On macOS they
+are in `~/Library/Application Support/Claude/local-agent-mode-sessions/`. Pass that
+folder along with the Claude Code folder. Each session's title, model and working
+directory come from its metadata file. The system prompt and account details in
+that metadata are not imported.
+
 Each transcript becomes its own chat, tagged `imported-claude-code`. Session
 IDs repeat across transcripts (for example resumed or forked sessions), so the
 output filename includes a hash of the transcript path and nothing is
@@ -240,6 +246,40 @@ python scripts/run_batch.py --input-dir ~/.claude/projects --type claude-code --
 
 Large projects produce large SQL files. A test run over 106 sessions produced
 about 366 MB of SQL, so back up `webui.db` before importing.
+
+## Uploading through the Open WebUI screen
+
+Open WebUI's Import Chat History screen takes a JSON array of chat objects. The
+converters write one object per chat, so `scripts/make_upload_bundle.py` wraps them
+in that format and splits the output into files under 50 MB:
+
+```bash
+python ./convert_claude_code.py --userid="your-user-id" ~/.claude/projects "$HOME/Library/Application Support/Claude/local-agent-mode-sessions"
+python scripts/make_upload_bundle.py ./output/claude-code --outdir ./bundles --tags imported-claude-code --manifest ./uploaded.json
+```
+
+Upload each file in `./bundles` in Settings → Data → Import Chat History.
+
+**Duplicates.** Open WebUI gives every uploaded chat a new ID, so uploading the same
+file twice creates duplicate chats. Its import documentation describes no
+deduplication. The bundler handles this instead: every chat's ID is written to `uploaded.json`, and
+later runs skip chats that are already listed there. Keep that file. The manifest
+is updated when a bundle is written, not when it is uploaded. If an upload fails,
+remove its IDs from `uploaded.json` and bundle again.
+
+The manifest tracks a chat by the UUID at the end of its converter filename. Some
+exports do not use UUIDs as conversation IDs. For those chats, and for the
+OpenRouter output (one file holding all chats), the manifest has nothing to match
+on, so check the bundler's output before uploading a second time.
+
+A later claude.ai export can use the same manifest. Pass the new converter output
+to `make_upload_bundle.py` with the same `--manifest` file, and only new
+conversations are bundled.
+
+The SQL route (`create_sql.py`) does not need the manifest. It replaces an existing
+chat with the same ID, because the converters derive that ID from the conversation
+or session. Re-running it updates chats in place. It requires direct access to
+`webui.db`, which the upload route does not.
 
 ## Example workflow
 
