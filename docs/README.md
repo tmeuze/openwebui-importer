@@ -14,26 +14,50 @@ OpenRouter Playground stores chat history in browser localStorage and exports in
 ## Finding your Open WebUI user ID
 
 Every converter needs `--userid`, and it has to be the exact UUID Open
-WebUI already assigned your account, not your name or email. The
-reliable way to get it is to query `webui.db` directly.
+WebUI already assigned your account, not your name or email.
 
-The database lives inside the `open-webui` container's data volume, at
-`/app/backend/data/webui.db`. Reading it through a short-lived container
-mounted against that same volume works regardless of platform — some
-Docker setups (Docker Desktop's VM, OrbStack, a remote host) don't expose
-named-volume paths to the host filesystem at all, or expose them through
-a bridge that doesn't handle SQLite's file locking correctly, so this is
-also the version worth reaching for even if you think you can browse the
-volume directly:
+### Hosted instance (for example `chat.example.com`)
 
-```bash
-docker run --rm -v open-webui:/data alpine sh -c \
-  "apk add --no-cache sqlite >/dev/null && sqlite3 /data/webui.db 'select id, email, name from user;'"
+Log in to the instance in your browser, then open its `/api/v1/auths/`
+endpoint, for example:
+
+```
+https://chat.example.com/api/v1/auths/
 ```
 
-Replace `open-webui` with your actual volume name if your deployment
-names it differently — check with `docker volume ls`. The `id` column is
-the value every `--userid` flag below wants.
+The page returns your account as JSON. Copy the `id` value. This needs no
+Docker, and it reads your own session, so nothing is changed on the server.
+If the page does not return your details, you are not logged in: log in
+first, then reload.
+
+### Local Docker instance
+
+Query `webui.db` directly. Check the volume name first, because Docker
+creates a new, empty volume when you name one that does not exist, and the
+query then fails with `no such table: user`:
+
+```bash
+docker volume ls
+```
+
+Use the volume that holds `webui.db` (Compose names it `<project>_open-webui`,
+for example `myproject_open-webui`). Then run:
+
+```bash
+docker run --rm -v myproject_open-webui:/data alpine sh -c \
+  "apk add --no-cache sqlite >/dev/null && sqlite3 -readonly /data/webui.db 'select id, email, name from user;'"
+```
+
+If the `user` table has no rows, this database is not the instance you plan
+to upload to. Use the hosted-instance method above for that instance.
+If you already created a stray empty volume by mistake, remove it with
+`docker volume rm <name>` once you have confirmed it is empty.
+
+The database is at `/app/backend/data/webui.db` inside the container, and
+in the volume it appears as `/data/webui.db`. The query runs in a short-lived
+container against that volume, so it works on Docker Desktop, OrbStack and
+remote hosts, where volume paths are not visible from the host. The `id`
+column is the value every `--userid` flag below wants.
 
 This is a read-only query, so it's safe to run while Open WebUI is up.
 The same is not true once you get to running the SQL `create_sql.py`
