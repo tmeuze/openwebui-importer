@@ -17,7 +17,6 @@ the Claude.ai converter uses (see convert_claude.py).
 
 import argparse
 import glob
-import hashlib
 import json
 import os
 import time
@@ -58,8 +57,12 @@ def _user_text(content: Any) -> str:
     return ""
 
 
-def parse_session(path: str) -> Optional[dict]:
-    """Return one conversation dict, or None if the session has no messages."""
+def parse_session(path: str, meta: Optional[dict] = None) -> Optional[dict]:
+    """Return one conversation dict, or None if the session has no messages.
+
+    ``meta`` is the session's metadata record from a Claude Desktop local agent
+    session (title, model, cwd), when one was found for this transcript.
+    """
     custom_title = ""
     session_id = ""
     cwd = ""
@@ -81,7 +84,7 @@ def parse_session(path: str) -> Optional[dict]:
         if record.get("isSidechain") or record.get("isMeta"):
             continue
 
-        session_id = session_id or record.get("sessionId") or ""
+        session_id = session_id or record.get("sessionId") or record.get("session_id") or ""
         cwd = cwd or record.get("cwd") or ""
         git_branch = git_branch or record.get("gitBranch") or ""
         ts = parse_timestamp(record.get("timestamp"), 0.0)
@@ -124,20 +127,25 @@ def parse_session(path: str) -> Optional[dict]:
         return None
 
     first_user = next((text for role, text, _, _ in rendered if role == "user"), "")
+    meta_title = (meta or {}).get("title") or ""
     if custom_title:
         title = custom_title
+    elif meta_title:
+        title = meta_title.strip()
     elif first_user:
         title = first_user.splitlines()[0][:TITLE_FALLBACK_CHARS]
     else:
         title = os.path.splitext(os.path.basename(path))[0]
 
-    session_model = next((model for _, _, _, model in rendered if model), "")
+    session_model = next((model for _, _, _, model in rendered if model), "") or (meta or {}).get("model", "")
+    cwd = cwd or (meta or {}).get("cwd", "")
     return {
         "title": title,
         "session_id": session_id,
         "cwd": cwd,
         "git_branch": git_branch,
         "project": os.path.basename(os.path.dirname(os.path.abspath(path))),
+        "source": "local-agent" if meta else "claude-code",
         "model": session_model,
         "timestamp": rendered[0][2] or time.time(),
         "messages": rendered,
@@ -207,6 +215,40 @@ def build_webui(conversation: dict, user_id: str) -> Tuple[Dict[str, Any], str]:
     return webui, conv_uuid
 
 
+def _first_session_id(path: str) -> str:
+    for record in _iter_records(path):
+        sid = record.get("sessionId") or record.get("session_id")
+        if sid:
+            return str(sid)
+    return ""
+
+
+def find_metadata(paths: Iterable[str]) -> Dict[str, dict]:
+    """Index Claude Desktop local agent session metadata by sessionId.
+
+    Only the fields the chat needs are kept. The metadata also holds the system
+    prompt, account name and email, which are not part of the conversation.
+    """
+    index: Dict[str, dict] = {}
+    for path in paths:
+        if not os.path.isdir(path):
+            continue
+        for found in glob.glob(os.path.join(path, "**", "*.json"), recursive=True):
+            try:
+                with open(found, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            if isinstance(data, dict) and isinstance(data.get("sessionId"), str):
+                index[data["sessionId"]] = {
+                    "title": data.get("title") or "",
+                    "model": data.get("model") or "",
+                    "cwd": data.get("cwd") or "",
+                    "createdAt": data.get("createdAt"),
+                }
+    return index
+
+
 def find_session_files(paths: Iterable[str]) -> List[str]:
     found: List[str] = []
     for path in paths:
@@ -217,18 +259,35 @@ def find_session_files(paths: Iterable[str]) -> List[str]:
     return sorted(set(found))
 
 
-def convert_file(path: str, user_id: str, outdir: str) -> bool:
-    conversation = parse_session(path)
+def stable_chat_id(path: str, session_id: str) -> str:
+    """A UUID that is the same every time the same transcript is converted.
+
+    create_sql.py uses a UUID at the end of the filename as the chat's database
+    ID, and deletes any existing row with that ID before inserting. Deriving it
+    from the project folder, file name and session ID means re-running the
+    import replaces chats instead of duplicating them. The session ID is part
+    of the key because resumed sessions share a transcript file name.
+    """
+    project = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    key = f"claude-code:{project}/{os.path.basename(path)}:{session_id}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
+
+
+def convert_file(path: str, user_id: str, outdir: str, metadata: Optional[Dict[str, dict]] = None) -> bool:
+    session_meta = None
+    try:
+        session_id_hint = _first_session_id(path)
+    except OSError:
+        session_id_hint = ""
+    if metadata and session_id_hint:
+        session_meta = metadata.get(session_id_hint)
+    conversation = parse_session(path, session_meta)
     if conversation is None:
         return False
     os.makedirs(outdir, exist_ok=True)
     out, conv_uuid = build_webui(conversation, user_id)
-    # The same session ID can appear in several transcripts (resumed or forked
-    # sessions, or the same project copied to another folder). A hash of the
-    # transcript path keeps every one of them, instead of overwriting.
-    path_hash = hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:8]
-    session = conversation["session_id"] or conv_uuid
-    fname = f"{slugify(conversation['title'])}_{session}_{path_hash}.json"
+    chat_id = stable_chat_id(path, conversation["session_id"])
+    fname = f"{slugify(conversation['title'])}_{chat_id}.json"
     with open(os.path.join(outdir, fname), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=2)
     return True
@@ -245,10 +304,11 @@ def run_cli() -> None:
     parser.add_argument("--output-dir", default="output", help="Directory for output JSON files")
     args = parser.parse_args()
     outdir = os.path.join(args.output_dir, SUBDIR)
+    metadata = find_metadata(args.paths)
     converted = skipped = failed = 0
     for path in find_session_files(args.paths):
         try:
-            if convert_file(path, args.userid, outdir):
+            if convert_file(path, args.userid, outdir, metadata):
                 converted += 1
             else:
                 skipped += 1
