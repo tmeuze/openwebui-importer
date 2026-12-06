@@ -27,13 +27,13 @@
           "00000000-0000-0000-0000-000000000004"
         ],
         "role": "assistant",
-        "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n↳ tool result:\n68F, clear skies\n\nIt's 68F and clear in Tokyo right now.",
+        "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n<details>\n<summary>Tool result</summary>\n\n```\n68F, clear skies\n```\n</details>\n\nIt's 68F and clear in Tokyo right now.",
         "timestamp": 1767225602,
         "model": "claude_4_5_with_thinking.claude-sonnet-4-5-20250929-think",
         "modelName": "anthropic/claude-4.5-sonnet-with-thinking",
         "modelIdx": 0,
         "userContext": null,
-        "lastSentence": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n↳ tool result:\n68F, clear skies\n\nIt's 68F and clear in Tokyo right now.",
+        "lastSentence": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n<details>\n<summary>Tool result</summary>\n\n```\n68F, clear skies\n```\n</details>\n\nIt's 68F and clear in Tokyo right now.",
         "usage": {
           "prompt_tokens": 0,
           "completion_tokens": 0,
@@ -61,7 +61,7 @@
           "00000000-0000-0000-0000-000000000006"
         ],
         "role": "assistant",
-        "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo forecast tomorrow\"}\n```\n\n↳ tool result:\n60% chance of rain",
+        "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo forecast tomorrow\"}\n```\n\n<details>\n<summary>Tool result</summary>\n\n```\n60% chance of rain\n```\n</details>",
         "timestamp": 1767225604,
         "model": "claude_4_5_with_thinking.claude-sonnet-4-5-20250929-think",
         "modelName": "anthropic/claude-4.5-sonnet-with-thinking",
@@ -110,13 +110,13 @@
         "00000000-0000-0000-0000-000000000004"
       ],
       "role": "assistant",
-      "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n↳ tool result:\n68F, clear skies\n\nIt's 68F and clear in Tokyo right now.",
+      "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n<details>\n<summary>Tool result</summary>\n\n```\n68F, clear skies\n```\n</details>\n\nIt's 68F and clear in Tokyo right now.",
       "timestamp": 1767225602,
       "model": "claude_4_5_with_thinking.claude-sonnet-4-5-20250929-think",
       "modelName": "anthropic/claude-4.5-sonnet-with-thinking",
       "modelIdx": 0,
       "userContext": null,
-      "lastSentence": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n↳ tool result:\n68F, clear skies\n\nIt's 68F and clear in Tokyo right now.",
+      "lastSentence": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo weather now\"}\n```\n\n<details>\n<summary>Tool result</summary>\n\n```\n68F, clear skies\n```\n</details>\n\nIt's 68F and clear in Tokyo right now.",
       "usage": {
         "prompt_tokens": 0,
         "completion_tokens": 0,
@@ -144,7 +144,7 @@
         "00000000-0000-0000-0000-000000000006"
       ],
       "role": "assistant",
-      "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo forecast tomorrow\"}\n```\n\n↳ tool result:\n60% chance of rain",
+      "content": "🔧 used **web_search**\n```json\n{\"query\": \"Tokyo forecast tomorrow\"}\n```\n\n<details>\n<summary>Tool result</summary>\n\n```\n60% chance of rain\n```\n</details>",
       "timestamp": 1767225604,
       "model": "claude_4_5_with_thinking.claude-sonnet-4-5-20250929-think",
       "modelName": "anthropic/claude-4.5-sonnet-with-thinking",
