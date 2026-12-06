@@ -9,9 +9,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 ROOT_DIR = os.path.dirname(os.path.dirname(__file__))
-SCRIPT = os.path.join(ROOT_DIR, "scripts", "download_claude_export.py")
+SCRIPT = os.path.join(ROOT_DIR, "scripts", "download_export_from_manifest.py")
 
-_spec = importlib.util.spec_from_file_location("download_claude_export", SCRIPT)
+_spec = importlib.util.spec_from_file_location("download_export_from_manifest", SCRIPT)
 dce = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(dce)
 

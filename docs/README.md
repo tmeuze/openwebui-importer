@@ -253,11 +253,11 @@ claude.ai now sends the export as a `manifest-*.json` file that lists one zip pe
 category (`conversations`, `design_chats`, `projects`, `memories`, and others). The
 links in it expire 24 hours after the manifest is created.
 
-`scripts/download_claude_export.py` downloads all of them. It lists the files,
+`scripts/download_export_from_manifest.py` downloads all of them. It lists the files,
 asks for confirmation, and only fetches https links on claude.ai:
 
 ```bash
-python scripts/download_claude_export.py ~/Downloads/manifest-*.json
+python scripts/download_export_from_manifest.py ~/Downloads/manifest-*.json
 ```
 
 Files go to a `claude-export` folder next to the manifest, or to `--outdir`. Use
