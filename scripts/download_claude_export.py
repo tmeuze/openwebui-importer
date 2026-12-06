@@ -28,6 +28,12 @@ from typing import Callable, List, Optional, Tuple
 ALLOWED_HOST = "claude.ai"
 LINK_LIFETIME = timedelta(hours=24)
 CHUNK = 1024 * 1024
+# urllib's default User-Agent ("Python-urllib/x.y") is refused by some sites with a
+# 403, so send the same User-Agent a desktop browser sends.
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+)
 
 
 def load_manifest(path: str) -> Tuple[dict, List[dict]]:
@@ -74,7 +80,8 @@ def download_one(url: str, dest: str, opener: Callable = urllib.request.urlopen)
         raise ValueError(f"refusing a link that is not on {ALLOWED_HOST}")
     tmp = dest + ".part"
     try:
-        with opener(url, timeout=120) as resp:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+        with opener(request, timeout=120) as resp:
             final_url = resp.geturl()
             if not is_allowed_url(final_url):
                 raise ValueError(f"download redirected away from {ALLOWED_HOST}")
