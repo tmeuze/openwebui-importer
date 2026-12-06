@@ -247,6 +247,25 @@ python scripts/run_batch.py --input-dir ~/.claude/projects --type claude-code --
 Large projects produce large SQL files. A test run over 106 sessions produced
 about 366 MB of SQL, so back up `webui.db` before importing.
 
+## Downloading a claude.ai export
+
+claude.ai now sends the export as a `manifest-*.json` file that lists one zip per
+category (`conversations`, `design_chats`, `projects`, `memories`, and others). The
+links in it expire 24 hours after the manifest is created.
+
+`scripts/download_claude_export.py` downloads all of them. It lists the files,
+asks for confirmation, and only fetches https links on claude.ai:
+
+```bash
+python scripts/download_claude_export.py ~/Downloads/manifest-*.json
+```
+
+Files go to a `claude-export` folder next to the manifest, or to `--outdir`. Use
+`--yes` to skip the prompt. A zip that is already in the folder is kept, so a
+second run only fetches what is missing. Use `--force` to fetch everything again.
+The script refuses a manifest whose links are more than 24 hours old, and asks
+you to request a new export.
+
 ## Uploading through the Open WebUI screen
 
 Open WebUI's Import Chat History screen takes a JSON array of chat objects. The
