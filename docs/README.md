@@ -16,13 +16,13 @@ OpenRouter Playground stores chat history in browser localStorage and exports in
 Every converter needs `--userid`, and it has to be the exact UUID Open
 WebUI already assigned your account, not your name or email.
 
-### Hosted instance (for example `cx.a64.one`)
+### Hosted instance (for example `chat.example.com`)
 
 Log in to the instance in your browser, then open its `/api/v1/auths/`
 endpoint, for example:
 
 ```
-https://cx.a64.one/api/v1/auths/
+https://chat.example.com/api/v1/auths/
 ```
 
 The page returns your account as JSON. Copy the `id` value. This needs no
@@ -41,10 +41,10 @@ docker volume ls
 ```
 
 Use the volume that holds `webui.db` (Compose names it `<project>_open-webui`,
-for example `novak_open-webui`). Then run:
+for example `myproject_open-webui`). Then run:
 
 ```bash
-docker run --rm -v novak_open-webui:/data alpine sh -c \
+docker run --rm -v myproject_open-webui:/data alpine sh -c \
   "apk add --no-cache sqlite >/dev/null && sqlite3 -readonly /data/webui.db 'select id, email, name from user;'"
 ```
 
