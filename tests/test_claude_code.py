@@ -28,8 +28,7 @@ def test_only_main_chain_user_and_assistant_messages_are_kept():
     assert "subagent work that must not appear" not in " ".join(texts)
     assert [role for role, _, _, _ in conv["messages"]] == [
         "user",
-        "assistant",  # thinking + tool_use merged across records of msg-1
-        "user",       # tool_result
+        "assistant",  # thinking + tool_use merged across records of msg-1, with the tool_result
         "assistant",  # msg-2 text
     ]
 
@@ -42,9 +41,34 @@ def test_assistant_records_sharing_message_id_are_merged():
     assert "make build" in assistant_first
 
 
-def test_tool_result_is_rendered():
+def test_tool_result_is_rendered_as_block_on_the_assistant_turn():
     conv = _messages()
-    assert "error: missing header foo.h" in conv["messages"][2][1]
+    text = conv["messages"][1][1]
+    assert "<details>" in text
+    assert "<summary>Tool result</summary>" in text
+    assert "error: missing header foo.h" in text
+    # Not a user message of its own.
+    assert all("tool result" not in t for r, t, _, _ in conv["messages"] if r == "user")
+
+
+def test_tool_result_fence_survives_backticks_in_output(tmp_path):
+    session = tmp_path / "s.jsonl"
+    records = [
+        {"type": "user", "timestamp": "2026-01-01T00:00:00Z", "sessionId": "s", "message": {"content": "run it"}},
+        {"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "message": {
+            "id": "m1", "model": "claude-sonnet-5-5",
+            "content": [{"type": "tool_use", "name": "Bash", "input": {"command": "cat f"}}]}},
+        {"type": "user", "timestamp": "2026-01-01T00:00:02Z", "message": {"content": [
+            {"type": "tool_result", "content": "```python\nprint(1)\n```"}]}},
+        {"type": "assistant", "timestamp": "2026-01-01T00:00:03Z", "message": {
+            "id": "m2", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "done"}]}},
+    ]
+    session.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    conv = convert_claude_code.parse_session(str(session))
+    assert [r for r, _, _, _ in conv["messages"]] == ["user", "assistant", "assistant"]
+    text = conv["messages"][1][1]
+    assert "````\n```python\nprint(1)\n```\n````" in text
+    assert "done" not in text
 
 
 def test_models_come_from_each_message():
@@ -63,7 +87,7 @@ def test_build_webui_records_session_metadata_and_tree():
         "project": os.path.basename(os.path.dirname(os.path.abspath(EXAMPLE))),
     }
     msgs = out["messages"]
-    assert len(msgs) == 4
+    assert len(msgs) == 3  # the tool_result folds into the assistant turn before it
     # Parent/child links form a single chain ending at currentId.
     assert msgs[0]["parentId"] is None
     assert msgs[1]["parentId"] == msgs[0]["id"]
@@ -167,3 +191,10 @@ def test_local_agent_title_and_metadata_are_used(tmp_path):
     assert data["title"] == "Desktop agent title"
     assert data["claude_code"]["cwd"] == "/work/x"
     assert "SECRET PROMPT" not in json.dumps(data)
+
+
+def test_last_sentence_skips_markup_lines_after_a_tool_result():
+    import convert_claude
+
+    text = "Result:\n```\n60% chance of rain\n```\n</details>"
+    assert convert_claude.extract_last_sentence(text) == "60% chance of rain"

@@ -57,6 +57,22 @@ def _user_text(content: Any) -> str:
     return ""
 
 
+def _is_tool_result_only(content: Any) -> bool:
+    return (
+        isinstance(content, list)
+        and bool(content)
+        and all(isinstance(p, dict) and p.get("type") == "tool_result" for p in content)
+    )
+
+
+def _attach_tool_results(entry: dict, content: list) -> None:
+    """Add a user record's tool_result parts to an assistant entry, in order."""
+    if not entry["parts"]:
+        # The assistant turn was plain text; keep that text as a part first.
+        entry["parts"] = [{"type": "text", "text": entry["text"]}] if entry["text"] else []
+    entry["parts"].extend(content)
+
+
 def parse_session(path: str, meta: Optional[dict] = None) -> Optional[dict]:
     """Return one conversation dict, or None if the session has no messages.
 
@@ -108,6 +124,12 @@ def parse_session(path: str, meta: Optional[dict] = None) -> Optional[dict]:
                 assistant_by_id[msg_id] = entry
             messages.append(entry)
         else:
+            # Claude Code records a tool's output as a user record. It is not
+            # something the user said, so it goes into the assistant turn that
+            # called the tool, as a collapsed block, instead of a user message.
+            if _is_tool_result_only(content) and messages and messages[-1]["role"] == "assistant":
+                _attach_tool_results(messages[-1], content)
+                continue
             text = _user_text(content)
             if not text:
                 continue

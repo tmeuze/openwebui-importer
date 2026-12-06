@@ -31,7 +31,12 @@ def extract_last_sentence(text: str) -> str:
     matches = re.findall(r"[^.!?]*[.!?]", cleaned, flags=re.DOTALL)
     if matches:
         return matches[-1].strip()
-    lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+    # Skip markup-only lines (a closing </details>, a code fence) so a turn that
+    # ends with a collapsed tool result still gets its last real line.
+    lines = [
+        ln.strip() for ln in cleaned.splitlines()
+        if ln.strip() and not re.fullmatch(r"</?[a-zA-Z][^>]*>|`{3,}", ln.strip())
+    ]
     return lines[-1] if lines else cleaned
 
 
@@ -118,6 +123,12 @@ def _format_tool_use(part: dict) -> str:
     return f"{header}\n```json\n{input_str}\n```" if input_str else header
 
 
+def _fence_for(text: str) -> str:
+    """A backtick fence longer than any backtick run in ``text``."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)
+
+
 def _format_tool_result(part: dict) -> str:
     content = part.get("content")
     text = ""
@@ -137,7 +148,14 @@ def _format_tool_result(part: dict) -> str:
         text = sanitize_text(content)
     if not text:
         return ""
-    return f"↳ tool result:\n{text}"
+    # Collapsed by default, so long tool output does not bury the conversation.
+    fence = _fence_for(text)
+    return (
+        "<details>"
+        "\n<summary>Tool result</summary>\n\n"
+        f"{fence}\n{text}\n{fence}\n"
+        "</details>"
+    )
 
 
 def _content_to_text(parts: list[Any]) -> str:
