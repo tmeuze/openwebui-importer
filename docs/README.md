@@ -319,10 +319,10 @@ Bundle each folder with its own tag. All four share one manifest, so a later
 export skips chats already bundled:
 
 ```bash
-python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude --outdir ~/Downloads/claude-export-bundles --tags imported-claude --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-chats
-python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-design --outdir ~/Downloads/claude-export-bundles --tags imported-claude-design --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-design
-python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-projects --outdir ~/Downloads/claude-export-bundles --tags imported-claude-project --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-projects
-python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-memories --outdir ~/Downloads/claude-export-bundles --tags imported-claude-memory --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-memories
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude --outdir ~/Downloads/claude-export-bundles --tags imported-claude --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-chats --source-tags
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-design --outdir ~/Downloads/claude-export-bundles --tags imported-claude-design --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-design --source-tags
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-projects --outdir ~/Downloads/claude-export-bundles --tags imported-claude-project --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-projects --source-tags
+python scripts/make_upload_bundle.py ~/Downloads/claude-export-output/claude-memories --outdir ~/Downloads/claude-export-bundles --tags imported-claude-memory --manifest ~/Downloads/claude-export-bundles/uploaded.json --prefix claude-memories --source-tags
 ```
 
 Each run prints how many chats it bundled. If a folder has nothing new, the run
@@ -344,7 +344,7 @@ in that format and splits the output into files under 50 MB:
 
 ```bash
 python ./convert_claude_code.py --userid="your-user-id" ~/.claude/projects "$HOME/Library/Application Support/Claude/local-agent-mode-sessions"
-python scripts/make_upload_bundle.py ./output/claude-code --outdir ./bundles --tags imported-claude-code --manifest ./uploaded.json
+python scripts/make_upload_bundle.py ./output/claude-code --outdir ./bundles --tags imported-claude-code --manifest ./uploaded.json --source-tags
 ```
 
 Upload each file in `./bundles` in Settings → Data → Import Chat History.
@@ -404,3 +404,46 @@ or session. Re-running it updates chats in place. It requires direct access to
    container before the next step — see the caution in ["Finding your
    Open WebUI user ID"](#finding-your-open-webui-user-id) above.
 7. Execute the generated SQL using a tool such as [DB Browser for SQLite](https://sqlitebrowser.org/dl/). Ensure you save the database, then start Open WebUI back up.
+
+## Delta uploads: changes since your last import
+
+Use this when a claude.ai export or your Claude Code sessions have changed since
+the last import. The delta contains only the chats that are new or whose text
+changed.
+
+Keep the converted output of the baseline import (the folder holding `claude/`,
+`claude-design/`, `claude-projects/`, `claude-memories/` and `claude-code/`). The
+baseline bundles were made from it with `--source-tags`, and the delta compares
+against it.
+
+1. Convert the newer export and Claude Code sessions into a new output folder:
+
+   ```bash
+   python convert_claude_export.py ~/Downloads/claude-export-new --userid YOUR_USER_ID --output-dir ~/Downloads/claude-export-output-new
+   python convert_claude_code.py ~/.claude/projects --userid YOUR_USER_ID --output-dir ~/Downloads/claude-export-output-new
+   ```
+
+2. Make the delta, comparing the new output with the baseline:
+
+   ```bash
+   python scripts/make_delta_bundle.py ~/Downloads/claude-export-output-v3 ~/Downloads/claude-export-output-new --outdir ~/Downloads/delta-1 --userid YOUR_USER_ID
+   ```
+
+   The report says how many chats were added, changed, removed or unchanged,
+   per folder. `delta-1/delete-before-import.txt` lists the tags of the old
+   copies of changed chats.
+
+3. In Open WebUI, delete the chats with each tag listed in
+   `delta-1/delete-before-import.txt`. Do this before importing the delta, or the
+   new copy will carry the same tag.
+
+4. Import the `delta-*.json` files in `delta-1` (Settings → Data → Import Chat History).
+
+Notes:
+
+- Both output folders must come from the same converter version. Otherwise every chat looks changed.
+- Chats imported without `--source-tags` have no `claude-src:` tag, so step 3 cannot find them. Delete those by hand by title.
+- Chats that disappeared from the export are reported but not imported or deleted.
+- Random message IDs are ignored, so re-converting the same export reports no changes.
+- The baseline folder has to be kept for future deltas. Each delta becomes the baseline for the next one, so keep the new output folder too.
+- Not yet checked: whether the Open WebUI interface can find chats by tag, and whether tags containing a colon are stored unchanged. Confirm both on the first delta.

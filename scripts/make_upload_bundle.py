@@ -51,6 +51,39 @@ def wrap(chat: dict, tags: List[str]) -> dict:
     return {"chat": chat, "meta": {"tags": tags}}
 
 
+SOURCE_TAG_PREFIX = "claude-src:"
+
+
+def source_tag(chat_id: str) -> str:
+    """Tag recording which source chat (export UUID) an imported chat came from.
+
+    Open WebUI gives imports new IDs, so this tag is how a later delta finds the
+    copy to delete when the chat changes.
+    """
+    return f"{SOURCE_TAG_PREFIX}{chat_id}"
+
+
+def load_chats(path: str) -> List[dict]:
+    """Return the chat objects in one converter output file.
+
+    A converter output file holds one chat object, or a list of them
+    (OpenRouter writes one file for all chats). ChatGPT wraps each chat as
+    {"chat": {...}, "user_id": ...}. Unwrap all of these to the chat itself.
+    Raises OSError or ValueError if the file cannot be read as JSON.
+    """
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    chats: List[dict] = []
+    for item in (data if isinstance(data, list) else [data]):
+        if not isinstance(item, dict):
+            continue
+        if isinstance(item.get("chat"), dict) and "history" in item["chat"]:
+            item = item["chat"]
+        if "history" in item:
+            chats.append(item)
+    return chats
+
+
 def write_batches(entries: List[dict], outdir: str, max_bytes: int, prefix: str) -> List[str]:
     written: List[str] = []
     batch: List[dict] = []
@@ -91,6 +124,11 @@ def main() -> int:
         help="Set userId on every chat in the bundles (your Open WebUI user ID). "
         "Leave out to keep the value the converter wrote.",
     )
+    parser.add_argument(
+        "--source-tags",
+        action="store_true",
+        help="Add a claude-src:<chat id> tag to each chat, so a later delta can find the copy to replace",
+    )
     args = parser.parse_args()
 
     tags = [t.strip() for t in args.tags.split(",") if t.strip()]
@@ -108,29 +146,20 @@ def main() -> int:
             skipped += 1
             continue
         try:
-            with open(path, "r", encoding="utf-8") as fh:
-                data = json.load(fh)
+            chats = load_chats(path)
         except (OSError, ValueError):
             unreadable += 1
             continue
-        # A converter output file holds one chat object, or a list of them
-        # (OpenRouter writes one file for all chats). ChatGPT wraps each chat as
-        # {"chat": {...}, "user_id": ...}. Unwrap all of these to the chat itself.
-        found = 0
-        for item in (data if isinstance(data, list) else [data]):
-            if not isinstance(item, dict):
-                continue
-            if isinstance(item.get("chat"), dict) and "history" in item["chat"]:
-                item = item["chat"]
-            if "history" not in item:
-                continue
-            if args.userid:
-                item["userId"] = args.userid
-            entries.append(wrap(item, tags))
-            found += 1
-        if found == 0:
+        if not chats:
             unreadable += 1
             continue
+        chat_tags = list(tags)
+        if args.source_tags and chat_id:
+            chat_tags.append(source_tag(chat_id))
+        for item in chats:
+            if args.userid:
+                item["userId"] = args.userid
+            entries.append(wrap(item, chat_tags))
         if chat_id:
             new_ids.add(chat_id)
 
